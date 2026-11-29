@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "planta-mhd",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/Gsad/Documents/UNILUX/T6/Electromagnetismo/PI3/.claude/serve.js", "8737"],
+      "port": 8737
+    }
+  ]
+}
