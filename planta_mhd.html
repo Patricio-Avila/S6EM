@@ -13,13 +13,14 @@
   --accent:#d9731a; --accent-fg:#ffffff; --ok:#2e8b57; --amb:#d19a12; --warn:#c0392b; --warn-fg:#ffffff; --chip:#f2f4f6;
   --font-body:'Inter',system-ui,sans-serif; --font-head:'Space Grotesk','Inter',sans-serif;
   --sky:#eceef1;
+  --c-pump:#d9731a; --c-load:#2563eb;   /* curvas de la gráfica: bomba y canal */
 }
 @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
   --bg:#15181d; --panel:#1d2127; --fg:#e8ebef; --muted:#9aa3ad; --line:#2d333b;
-  --accent:#f0902f; --accent-fg:#1b1207; --ok:#4cc38a; --amb:#e8b531; --warn:#e5484d; --warn-fg:#ffffff; --chip:#262b32; --sky:#15181d; color-scheme:dark } }
+  --accent:#f0902f; --accent-fg:#1b1207; --ok:#4cc38a; --amb:#e8b531; --warn:#e5484d; --warn-fg:#ffffff; --chip:#262b32; --sky:#15181d; --c-pump:#e07f1f; --c-load:#3b8cf0; color-scheme:dark } }
 :root[data-theme="dark"]{
   --bg:#15181d; --panel:#1d2127; --fg:#e8ebef; --muted:#9aa3ad; --line:#2d333b;
-  --accent:#f0902f; --accent-fg:#1b1207; --ok:#4cc38a; --amb:#e8b531; --warn:#e5484d; --warn-fg:#ffffff; --chip:#262b32; --sky:#15181d; color-scheme:dark }
+  --accent:#f0902f; --accent-fg:#1b1207; --ok:#4cc38a; --amb:#e8b531; --warn:#e5484d; --warn-fg:#ffffff; --chip:#262b32; --sky:#15181d; --c-pump:#e07f1f; --c-load:#3b8cf0; color-scheme:dark }
 [hidden],#epanel[hidden],#alarm[hidden],#info[hidden]{display:none!important}
 html,body{height:100%;box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.45}
@@ -134,6 +135,19 @@ td:first-child{color:var(--muted)}
 .cmp th{font-size:12px;color:var(--muted);font-weight:600}
 .formula{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--chip);padding:8px 10px;border-radius:5px;margin:6px 0}
 .note{color:var(--muted);font-size:12.5px}
+/* Gráfica: curva de la bomba contra curva del canal */
+#pc{width:100%;height:auto;display:block;touch-action:pan-y;font-variant-numeric:tabular-nums;cursor:crosshair}
+#pc text{font-size:10px;fill:var(--muted)}
+#pc text.lb{font-size:11px;fill:var(--fg);font-weight:600}
+#pc .grid{stroke:var(--line);stroke-width:1}
+#pc .pump{stroke:var(--c-pump);stroke-width:2;fill:none;stroke-linejoin:round}
+#pc .load{stroke:var(--c-load);stroke-width:2;fill:none;stroke-linejoin:round}
+#pc .now{stroke:var(--fg);stroke-width:1;stroke-dasharray:3 3}
+#pc .op{fill:var(--fg);stroke:var(--panel);stroke-width:2}
+#pc .hv{stroke:var(--muted);stroke-width:1}
+#pc .tip{fill:var(--panel);stroke:var(--line)}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:-4px 0 0}
+.leg i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px;border-radius:1px}
 .mold{display:flex;gap:8px;align-items:center}
 .bar{flex:1;height:10px;background:var(--chip);border-radius:5px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--accent)}
@@ -256,7 +270,7 @@ ul#log li span:first-child{color:var(--muted)}
         <option value="molde">Humedad en el molde 1</option>
         <option value="extraccion">Falla de extracción de humos</option>
       </select>
-      <div class="row"><span class="note" style="flex:1">Corriente bomba: <b id="epI">0 A</b></span><span class="note">Variador: <b id="epT">OK</b></span></div>
+      <div class="row"><span class="note" style="flex:1">Corriente más alta: <b id="epI">0 A</b></span><span class="note">Variador: <b id="epT">OK</b></span></div>
       <button id="epReset">Restablecer tablero</button>
     </div>
     <div class="hint" id="hint"><span class="long">Cámara libre: arrastra para desplazar · dos dedos o botón derecho para girar · rueda o pellizco para acercar</span><span class="short">Arrastra para mover · dos dedos para girar · pellizca para acercar</span></div>
@@ -290,6 +304,12 @@ ul#log li span:first-child{color:var(--muted)}
         <input type="range" id="f" min="0" max="300" step="1" value="30">
         <p class="lim">Nominal 30 Hz (tronco ≈ 1.9 m/s). La frecuencia fija v_s = 2·τ·f, pero a tensión fija la corriente cae con 2πfL: arriba de unos 20 Hz el metal va más lento y abajo de 10 Hz la corriente pasa de 250 A. El tronco salpica arriba de 2.6 m/s y se derrama arriba de 3 m/s; una rama salpica arriba de 1.1 m/s.</p>
         <div class="row"><button id="pol">Invertir secuencia de fases</button><button id="estop" class="danger">Paro de emergencia</button></div>
+
+        <h2>Curva de la bomba principal</h2>
+        <p class="note" style="margin:0">Naranja: presión que da el inductor según la velocidad del metal. Azul: presión que necesita el metal para rebasar el vertedero del colector (altura + fricción). El cruce es lo que el tronco empuja hacia el colector; si las ramas se llevan menos, el resto rebasa. Pasa el dedo o el ratón para leer valores.</p>
+        <svg id="pc" viewBox="0 0 330 210" role="img" aria-label="Presión de la bomba principal y presión que pide el canal contra la velocidad del metal"></svg>
+        <div class="leg"><span><i style="background:var(--c-pump)"></i>Bomba Δp(v)</span><span><i style="background:var(--c-load)"></i>Vertedero ρ·g·H + ½·ρ·K·v²</span></div>
+        <p class="note" id="pcNote" style="margin:0"></p>
 
         <h2>Bombas de rama</h2>
         <p class="note" style="margin:0">Cada rama tiene su propio inductor. Empujar: lleva metal al molde. Frenar: cierra la rama con el campo en reversa. Libre: sin campo, solo lo que empuje el tronco. Si las ramas toman menos de lo que el tronco empuja, el metal rebasa en el colector.</p>
@@ -459,9 +479,13 @@ ul#log li span:first-child{color:var(--muted)}
   </aside>
 </div>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- Three.js: primero la copia local (funciona sin internet), si no existe se usa el CDN -->
+<script src="lib/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
 <script>
 (function(){
+if(!window.THREE){ const d=document.createElement('p'); d.style.cssText='position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--warn);font-weight:600';
+  d.textContent='No se pudo cargar Three.js: falta lib/three.min.js junto a este archivo y no hay conexión a internet.'; document.getElementById('vp').appendChild(d); return; }
 const T = THREE;
 const vp = document.getElementById('vp');
 const canvas = document.getElementById('c');
@@ -789,6 +813,7 @@ function fmtP(p){ return p>=1000 ? fmt(p/1000,2)+' kW' : fmt(p,1)+' W'; }
 function fmtPa(p){ return Math.abs(p)>=1000 ? fmt(p/1000,1)+' kPa' : fmt(p,1)+' Pa'; }
 function tstamp(){ const s=Math.floor(S.time); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
 function log(msg,cls){ if(S.powerDead && cls!=='sys') return; const ul=$('log'); const li=document.createElement('li'); if(cls&&cls!=='sys') li.className=cls; li.innerHTML='<span>'+tstamp()+'</span><span>'+msg+'</span>'; ul.prepend(li); while(ul.children.length>40) ul.lastChild.remove(); }
+const PUMP_NAME=['la bomba principal','la rama 1','la rama 2','la rama 3'];
 function setStatus(txt){ $('hSt').textContent=txt; }
 function moldKg(k){ return molds[k].fill*MOLD_VOL*MATS[S.mat].rho; }
 
@@ -862,7 +887,7 @@ function evalLevels(r){
   const Tmax=Math.max(...S.ind.map(i=>i.Tc));
   level('chill', Tmax>=150?2:Tmax>=120?1:0, 'Devanado caliente', 'Devanado en límite térmico','Devanados en rango','Tc');
   const worst=Math.max(...Object.values(S.st));
-  if(!S.scen && !S.estop && !S.exploded && !S.powerDead && !S.vfdDead && S.brk==='closed' && !S.ind.some(i=>i.burned||i.tripped)) setStatus(worst===2?'Falla por parámetro':worst===1?'Advertencia':'Operación normal');
+  if(!S.scen && !S.alarmOn && !S.estop && !S.exploded && !S.powerDead && !S.vfdDead && S.brk==='closed' && !S.ind.some(i=>i.burned||i.tripped)) setStatus(worst===2?'Falla por parámetro':worst===1?'Advertencia':'Operación normal');
   $('vignette').className = S.alarmOn ? 'r' : worst===1 ? 'a' : '';
   return worst;
 }
@@ -876,6 +901,58 @@ function applyMaterial(k){
 }
 function brkBadge(){ const b=$('brkBadge'); b.textContent=S.brk==='closed'?'Cerrado':S.brk==='tripped'?'Disparado':'Abierto'; b.className='badge '+(S.brk==='closed'?'ok':S.brk==='tripped'?'tr':'op'); brkLever.rotation.x = S.brk==='closed'?0:0.9; }
 function gauge(i,val,max){ const a=(-0.75+1.5*Math.min(1,Math.max(0,val/max)))*Math.PI; gauges[i].pv.rotation.z=-a; }
+// ---------- Curva de la bomba (gráfica SVG en la pestaña Operación) ----------
+// Bomba: Δp(v) = indPhys(0,v).dp, la misma fórmula que usa compute().
+// Vertedero: ρ·g·H + ½·ρ·K·v², la presión que necesita el metal para rebasar el colector.
+const PC={W:330,H:210,l:42,r:12,t:12,b:30,vMax:4,hover:null};
+function niceStep(x){ const p=Math.pow(10,Math.floor(Math.log10(x))), n=x/p; return (n<=1?1:n<=2?2:n<=5?5:10)*p; }
+function drawPumpCurve(r){
+  const m=MATS[S.mat], P=r.P0;
+  const pump=v=>Math.max(0,indPhys(0,v).dp), load=v=>r.dpmin+0.5*m.rho*r.Kt*v*v;
+  // cruce de las dos curvas por bisección: la bomba da justo lo que pide el vertedero
+  let op=null;
+  if(!P.off && !r.rev && pump(0)>load(0)){ let a=0,b=PC.vMax; if(pump(b)>load(b)) op=b; else { for(let i=0;i<30;i++){ const c=(a+b)/2; if(pump(c)>load(c)) a=c; else b=c; } op=a; } }
+  // escalas: v en x (0 a 4 m/s), Δp en y (kPa)
+  const yMax=Math.max(10000,pump(0),r.dpmin)*1.15, x0=PC.l, x1=PC.W-PC.r, y0=PC.H-PC.b, y1=PC.t;
+  const X=v=>x0+(x1-x0)*v/PC.vMax, Yp=p=>y0-(y0-y1)*p/yMax;
+  const path=f=>{ let d=''; for(let i=0;i<=80;i++){ const v=PC.vMax*i/80; d+=(i?'L':'M')+X(v).toFixed(1)+' '+Yp(f(v)).toFixed(1); } return d; };
+  let s='<defs><clipPath id="pcClip"><rect x="'+x0+'" y="'+y1+'" width="'+(x1-x0)+'" height="'+(y0-y1)+'"/></clipPath></defs>';
+  const st=niceStep(yMax/1000/4);
+  for(let k=0;k*st*1000<=yMax;k++){ const y=Yp(k*st*1000).toFixed(1); s+='<line class="grid" x1="'+x0+'" x2="'+x1+'" y1="'+y+'" y2="'+y+'"/><text x="'+(x0-5)+'" y="'+y+'" dy="3.5" text-anchor="end">'+fmt(k*st,st<1?1:0)+'</text>'; }
+  for(let v=0;v<=PC.vMax;v++) s+='<text x="'+X(v)+'" y="'+(y0+13)+'" text-anchor="middle">'+v+'</text>';
+  s+='<text x="'+((x0+x1)/2)+'" y="'+(PC.H-3)+'" text-anchor="middle">velocidad del metal en el tronco (m/s)</text>';
+  s+='<text x="10" y="'+((y0+y1)/2)+'" text-anchor="middle" transform="rotate(-90 10 '+((y0+y1)/2)+')">Δp (kPa)</text>';
+  s+='<g clip-path="url(#pcClip)"><path class="load" d="'+path(load)+'"/><path class="pump" d="'+path(pump)+'"/></g>';
+  // etiquetas directas sobre cada curva
+  if(pump(0)>0) s+='<text class="lb" x="'+(X(0.08))+'" y="'+(Yp(pump(0.08))-6)+'">bomba</text>';
+  let vL=Math.sqrt(Math.max(0,(0.5*yMax-r.dpmin)*2/(m.rho*r.Kt))); if(vL>PC.vMax-0.3) vL=PC.vMax-0.3;   // a media altura, lejos del cruce
+  s+='<text class="lb" x="'+(X(vL)+6)+'" y="'+(Yp(Math.min(load(vL),yMax))+4)+'">vertedero</text>';
+  // velocidad real del tronco (línea punteada) y punto de cruce
+  const vNow=r.vTr;
+  if(vNow>0.02 && vNow<=PC.vMax){ s+='<line class="now" x1="'+X(vNow)+'" x2="'+X(vNow)+'" y1="'+y1+'" y2="'+y0+'"/><text x="'+(X(vNow)+4)+'" y="'+(y1+10)+'">ahora '+fmt(vNow,2)+'</text>'; }
+  if(op!==null) s+='<circle class="op" r="4.5" cx="'+X(op)+'" cy="'+Yp(pump(op))+'"/>';
+  // lectura al pasar el ratón o el dedo
+  if(PC.hover!==null){ const v=PC.hover, hx=X(v), tx=hx>(x0+x1)/2?hx-122:hx+6, pv=pump(v), lv=load(v);
+    s+='<line class="hv" x1="'+hx+'" x2="'+hx+'" y1="'+y1+'" y2="'+y0+'"/>';
+    if(pv<=yMax) s+='<circle r="3.5" cx="'+hx+'" cy="'+Yp(pv)+'" fill="var(--c-pump)"/>';
+    if(lv<=yMax) s+='<circle r="3.5" cx="'+hx+'" cy="'+Yp(lv)+'" fill="var(--c-load)"/>';
+    s+='<rect class="tip" x="'+tx+'" y="'+(y1+16)+'" width="116" height="46" rx="4"/>';
+    s+='<text class="lb" x="'+(tx+8)+'" y="'+(y1+30)+'">v = '+fmt(v,2)+' m/s</text>';
+    s+='<text x="'+(tx+8)+'" y="'+(y1+43)+'">bomba '+fmtPa(pv)+'</text><text x="'+(tx+8)+'" y="'+(y1+56)+'">vertedero '+fmtPa(lv)+'</text>'; }
+  $('pc').innerHTML=s;
+  // explicación en texto de lo que muestra la gráfica
+  let note;
+  if(P.off) note='La bomba principal está apagada: su curva es cero y no empuja metal.';
+  else if(r.rev) note='Secuencia invertida: la bomba empuja hacia el horno, así que hacia adelante no da presión.';
+  else if(op===null) note='La bomba no vence la altura del vertedero ('+fmtPa(r.dpmin)+' a v = 0): el metal no llega a salir del colector.';
+  else { const dv=op-Math.max(0,vNow);
+    note='Cruce (punto negro): '+fmt(op,2)+' m/s con '+fmtPa(pump(op))+'. Las ramas se llevan '+fmt(Math.max(0,vNow),2)+' m/s'+
+      (dv>0.05?': les falta '+fmt(dv,2)+' m/s para tomar todo, y esa parte rebasa en el colector.':': toman todo lo que empuja el tronco, sin rebase.'); }
+  $('pcNote').textContent=note;
+}
+$('pc').addEventListener('pointermove',e=>{ const rc=$('pc').getBoundingClientRect(), x=(e.clientX-rc.left)/rc.width*PC.W;
+  PC.hover = (x<PC.l||x>PC.W-PC.r) ? null : (x-PC.l)/(PC.W-PC.l-PC.r)*PC.vMax; if(lastR) drawPumpCurve(lastR); });
+$('pc').addEventListener('pointerleave',()=>{ PC.hover=null; if(lastR) drawPumpCurve(lastR); });
 let lastR=null;
 function updateUI(){
   const r=compute(); lastR=r; const P=r.P0;
@@ -889,13 +966,14 @@ function updateUI(){
   for(let k=0;k<3;k++){ $('Vr'+(k+1)+'v').textContent=fmt(S.ramas[k].V,0)+' V'; $('fr'+(k+1)+'v').textContent=fmt(S.ramas[k].f,0)+' Hz'; $('q'+(k+1)).textContent=fmt(S.lvl<15?0:r.vBr[k]*AREA*MATS[S.mat].rho,1)+' kg/s'; $('t'+(k+1)).textContent=fmt(S.ind[k+1].Tc,0)+' °C'+(S.ind[k+1].burned?' quemado':S.ind[k+1].tripped?' corte':''); }
   $('h3').textContent=fmt(Math.min(H3,r.h3),2)+' / '+H3+' m'+(r.h3>=H3?' ✓':'');
   $('hIc').textContent=fmt(P.Ic,0)+' A'; $('hV').textContent=fmt(r.vTr,2)+' m/s'; $('hQ').textContent=r.vBr.map(v=>fmt(S.lvl<15?0:v*AREA*MATS[S.mat].rho,1)).join(' · ')+' kg/s'; $('hH').textContent=fmt(Math.min(H3,r.h3),2)+' m'; $('hKg').textContent=fmt(S.kg,0)+' kg'; $('hTc').textContent=fmt(Math.max(...S.ind.map(i=>i.Tc)),0)+' °C';
-  $('epI').textContent=fmt(P.Ic,0)+' A'; $('epT').textContent=S.vfdDead?'QUEMADO':S.vfdT>0.3?'degradándose '+fmt(S.vfdT*100,0)+' %':'OK'; brkBadge();
+  { const Ics=[P.Ic,...r.Pb.map(p=>p.Ic)], i=Ics.indexOf(Math.max(...Ics)); $('epI').textContent=fmt(Ics[i],0)+' A ('+['tronco','R1','R2','R3'][i]+')'; } $('epT').textContent=S.vfdDead?'QUEMADO':S.vfdT>0.3?'degradándose '+fmt(S.vfdT*100,0)+' %':'OK'; brkBadge();
   gauge(0,P.Veff,800); gauge(1,P.Ic,400); gauge(2,P.Veff>0?S.f:0,120);
   arrF.setLength(0.3+Math.min(1.6,Math.abs(P.dp)/40000), 0.25, 0.15); arrF.setDirection(new T.Vector3(Math.sign(P.vs)||1,0,0));
   arrJ.setDirection(new T.Vector3(0,0,-(Math.sign(P.vs)||1))); arrJ.position.z = 0.42*(Math.sign(P.vs)||1); arrJ.setLength(0.1+0.8*Math.min(1,Math.abs(P.vs)/20),0.2,0.12);
   arrB.setLength(0.2+P.B/0.15*0.8,0.2,0.12);
   for (let k=0;k<3;k++){ const f=Math.min(1,molds[k].fill); $('mb'+(k+1)).style.width=Math.round(f*100)+'%'; $('mb'+(k+1)+'v').textContent=fmt(moldKg(k),0)+' kg'; }
   lvlBar.scale.y=Math.max(0.02,S.lvl/100); lvlBar.position.y=0.75+0.75*(S.lvl/100);
+  drawPumpCurve(r);
   evalLevels(r);
 }
 
@@ -1135,14 +1213,15 @@ function frame(){
     if(S.vfdT>0.6 && !S.vfdDead) smoke.forEach(s=>{ s.m.visible=true; s.cx=-4.3; s.cz=3.6; });
     if(S.vfdT>=1 && !S.vfdDead){ S.vfdDead=true; vfdCab.userData.body.material=M.burnt; vfdScreen.material=M.screenOff; log('Aislamiento del variador quemado por sobretensión sostenida: equipo fuera de servicio','al'); showAlarm('Variador quemado por sobrepotencia sostenida. Bombas sin alimentación.','vfdburn'); setStatus('Variador quemado'); }
     // --- interruptor, diferencial, arco ---
-    if(S.brk==='closed' && P.Ic>S.brkSet && !S.brkLock){ S.brk='tripped'; log('Interruptor principal disparado por sobrecorriente ('+fmt(P.Ic,0)+' A > '+S.brkSet+' A)','al'); showAlarm('Interruptor principal disparado: corriente '+fmt(P.Ic,0)+' A. Rearmar desde el tablero eléctrico.','brk'); setStatus('Interruptor disparado'); brkBadge(); }
+    // el interruptor vigila las cuatro salidas del variador: dispara si cualquiera pasa del ajuste
+    const Ics=[P.Ic, r.Pb[0].Ic, r.Pb[1].Ic, r.Pb[2].Ic], iMax=Ics.indexOf(Math.max(...Ics));
+    if(S.brk==='closed' && Ics[iMax]>S.brkSet && !S.brkLock){ S.brk='tripped'; log('Interruptor principal disparado por sobrecorriente en '+PUMP_NAME[iMax]+' ('+fmt(Ics[iMax],0)+' A > '+S.brkSet+' A)','al'); showAlarm('Interruptor principal disparado: '+PUMP_NAME[iMax]+' a '+fmt(Ics[iMax],0)+' A. Rearmar desde el tablero eléctrico.','brk'); setStatus('Interruptor disparado'); brkBadge(); }
     if(S.brk==='closed' && S.fault==='tierra' && S.rcd && !S._rcdTrip){ S._rcdTrip=true; S.brk='tripped'; log('Diferencial disparado: corriente de fuga a tierra','al'); showAlarm('Diferencial disparado por falla a tierra en el inductor.','rcd'); setStatus('Diferencial disparado'); brkBadge(); }
     if(S.fault!=='tierra') S._rcdTrip=false;
     const arcing = S.brk==='closed' && !S.ind[0].burned && (S.fault==='corto' || (S.fault==='tierra' && !S.rcd)) && P.Ic>0;
     sparks.forEach((s,i)=>{ if(arcing){ s.visible=true; s.position.set(-4.5+(Math.random()-0.5)*0.9, Y-0.25+(Math.random()-0.5)*0.35, (Math.random()-0.5)*0.6); } else if(vfdSparks && i<10){ s.visible=true; s.position.set(-4.3+(Math.random()-0.5)*0.7, 0.35+Math.random()*0.3, 3.92+Math.random()*0.15); } else s.visible=false; });
     if(arcing){ S.ind[0].arcT+=dt; if(S.ind[0].arcT>3){ S.ind[0].burned=true; log('Aislamiento destruido: fuego en la bomba principal','al'); showAlarm('FUEGO en el inductor por arco sostenido. Cortar energía y usar extintor clase C.','fire'); setStatus('Fuego en el inductor'); } }
     // --- térmica de cada inductor ---
-    const Ics=[P.Ic, r.Pb[0].Ic, r.Pb[1].Ic, r.Pb[2].Ic];
     let anyBurn=false;
     for(let i=0;i<4;i++){ const ind=S.ind[i]; ind.Tc += dt*( 3.5*Math.pow(Math.min(Ics[i],400)/100,2) - 0.086*(S.chill/100)*(ind.Tc-40) - 0.004*(ind.Tc-40) );
       if(ind.Tc>=150 && S.therm && !ind.tripped){ ind.tripped=true; log('Corte térmico de '+(i===0?'la bomba principal':'la bomba de rama '+i)+' ('+fmt(ind.Tc,0)+' °C)','al'); setStatus('Corte por temperatura'); showAlarm('Devanado cortado por temperatura ('+(i===0?'bomba principal':'rama '+i)+'). Restablecer antes de rearmar.','therm'); }
