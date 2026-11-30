@@ -473,13 +473,11 @@ ul#log li span:first-child{color:var(--muted)}
   </aside>
 </div>
 </div>
-<!-- Three.js: primero la copia local (funciona sin internet), si no existe se usa el CDN -->
-<script src="lib/three.min.js"></script>
-<script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function(){
 if(!window.THREE){ const d=document.createElement('p'); d.style.cssText='position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--warn);font-weight:600';
-  d.textContent='No se pudo cargar Three.js: falta lib/three.min.js junto a este archivo y no hay conexión a internet.'; document.getElementById('vp').appendChild(d); return; }
+  d.textContent='No se pudo cargar Three.js: la simulación 3D necesita conexión a internet.'; document.getElementById('vp').appendChild(d); return; }
 const T = THREE;
 const vp = document.getElementById('vp');
 const canvas = document.getElementById('c');
@@ -591,21 +589,51 @@ box(0.12,1.6,0.08,M.steelDk,1.75,1.5,0.9,furnace); const lvlBar=box(0.06,1.5,0.0
 
 // ---------- Inductores (0 tronco, 1-3 ramas) ----------
 const TAU=0.18, LSTAT=0.72, SLOTS=12;
+// Inductor lineal como los de planta: paquete de láminas con dientes y ranuras, bobinas cuyas cabezas
+// salen por los lados, placas de apriete con tornillos pasantes, colectores de agua, caja de bornes y bastidor al piso.
 function inductor(x,z,s,double,yy){
-  const g=new T.Group(); g.position.set(x,yy===undefined?Y:yy,z); scene.add(g);
-  const L=LSTAT*s, core=0.26*s+0.06, half=0.16;
+  const y0=yy===undefined?Y:yy;
+  const g=new T.Group(); g.position.set(x,y0,z); scene.add(g);
+  const L=LSTAT*s, core=0.26*s+0.06, half=0.16, D=0.5, pitch=L/SLOTS;
   const mat=M.copper.clone(); const coils=[], cores=[];
-  function side(sign,cm){ cores.push(box(L,core,0.5,cm,0,sign*(half+core/2),0,g));
-    for(let i=0;i<SLOTS;i++){ const xi=-L/2+L*(i+0.5)/SLOTS; const c=box(L/SLOTS*0.55,0.06,0.62,mat,xi,sign*(half+0.03),0,g); c.userData.r=Math.random(); keep(c); coils.push(c); }
-    box(L+0.1,0.06,0.6,M.steelDk,0,sign*(half+core+0.03),0,g); }
+  const top=o=>{ o.userData.top=true; return o; };       // piezas del lado de arriba: el corte las oculta
+  function side(sign,cm){
+    const up=sign>0, mark=o=>up?top(o):o;
+    const yoke=core*0.55, tooth=core-yoke;
+    cores.push(mark(box(L,yoke,D,cm,0,sign*(half+tooth+yoke/2),0,g)));               // yugo: la parte maciza del núcleo
+    for(let i=0;i<=SLOTS;i++){ const t=box(pitch*0.42,tooth,D,cm,Math.max(-L/2+pitch*0.21,Math.min(L/2-pitch*0.21,-L/2+i*pitch)),sign*(half+tooth/2),0,g); t.castShadow=false; cores.push(mark(t)); }   // dientes entre ranuras
+    for(let i=0;i<SLOTS;i++){                                                     // una bobina por ranura; las cabezas sobresalen del núcleo
+      const c=box(pitch*0.5,tooth*0.85,D+0.16,mat,-L/2+pitch*(i+0.5),sign*(half+tooth*0.5),0,g);
+      c.userData.r=Math.random(); keep(c); coils.push(c); }
+    for(const ex of [-1,1]){                                                      // placas de apriete y tornillos pasantes
+      mark(box(0.03,core+0.05,D+0.04,M.steelDk,ex*(L/2+0.015),sign*(half+core/2),0,g));
+      for(const ez of [-1,1]) mark(box(0.05,0.05,0.02,M.steel,ex*(L/2+0.04),sign*(half+core*0.75),ez*D*0.36,g)); }
+    for(const ez of [-1,1]){ const b=mark(cyl(0.012,0.012,L+0.1,M.steel,0,sign*(half+core*0.75),ez*D*0.36,g,8)); b.rotation.z=Math.PI/2; }
+    mark(box(L+0.12,0.04,D+0.1,M.cabinet,0,sign*(half+core+0.02),0,g));          // placa de respaldo pintada
+    if(up) for(const ex of [-1,1]){ const eye=top(new T.Mesh(new T.TorusGeometry(0.035,0.01,6,14),M.steel)); eye.position.set(ex*L*0.35,half+core+0.075,0); g.add(eye); }   // cáncamos de izaje
+  }
   side(-1,M.lam); if(double) side(1,M.ironT);
-  for(let i=0;i<3;i++) box(0.05,0.12,0.05,M.copper,-L/2+0.1+i*0.12,-(half+core+0.12),0.2,g);
+  // agua de enfriamiento: dos colectores a lo largo del inductor y un tubito a cada bobina (conductor hueco)
+  const yb=-(half+core*0.5), zc=D/2+0.11;
+  for(const [dy,cm] of [[0.035,M.hose],[-0.035,M.red]]){ const p=cyl(0.018,0.018,L,cm,0,yb+dy,zc,g,10); p.rotation.z=Math.PI/2; }
+  for(let i=0;i<SLOTS;i++) box(0.012,0.012,0.04,M.hose,-L/2+pitch*(i+0.5),yb+0.035,zc-0.03,g).castShadow=false;
+  // caja de bornes con tres prensaestopas (U, V, W)
+  const yt=-(half+core+0.13);
+  box(0.24,0.14,0.14,M.cabinet2,-L/2+0.2,yt,0.17,g);
+  for(let i=0;i<3;i++) cyl(0.018,0.018,0.05,M.steelDk,-L/2+0.13+i*0.07,yt-0.09,0.17,g,10);
+  // placa de datos y aviso de campo magnético en la placa de apriete
+  box(0.004,0.08,0.14,M.dial,L/2+0.032,-(half+core*0.5),0.08,g);
+  const warn=new T.Mesh(new T.CircleGeometry(0.05,3),M.yellow); warn.rotation.set(0,Math.PI/2,Math.PI/2); warn.position.set(L/2+0.033,-(half+core*0.5),-0.12); g.add(warn);
   const glow=new T.Mesh(new T.PlaneGeometry(L,0.14),M.gapGlow.clone()); glow.rotation.x=-Math.PI/2; glow.position.set(0,-0.08,0); g.add(glow);
+  // bastidor al piso (fuera del grupo: si el canal cae sobre la bomba, el bastidor se queda en su lugar)
+  const yBot=y0-(half+core+0.04), legH=yBot-0.02;
+  for(const ex of [-1,1]) for(const ez of [-1,1]){ box(0.07,legH,0.07,M.cabinet,x+ex*(L/2-0.04),0.02+legH/2,z+ez*(D/2-0.02)); box(0.16,0.02,0.16,M.steelDk,x+ex*(L/2-0.04),0.01,z+ez*(D/2-0.02)); }
+  for(const ez of [-1,1]) box(L,0.06,0.06,M.cabinet,x,0.3,z+ez*(D/2-0.02));
   g.userData={coils,cores,mat,glow,L,coreMats:cores.map(c=>c.material)}; keep(g); return g;
 }
 const IND=[ inductor(-4.5,0,1.0,true), inductor(4.5,-2.5,0.7,false), inductor(4.5,2.5,0.7,false), inductor(3.0,0,0.7,false) ];
 const pump=IND[0];
-tube(new T.Vector3(-6.3,0.9,3.5), new T.Vector3(-5.0,Y-0.5,0.3), 0.025, M.hose); tube(new T.Vector3(-6.7,0.9,3.5), new T.Vector3(-4.0,Y-0.5,0.3), 0.025, M.hose);
+tube(new T.Vector3(-6.3,0.9,3.5), new T.Vector3(-4.5-LSTAT/2,Y-0.285,0.36), 0.025, M.hose); tube(new T.Vector3(-6.7,0.9,3.5), new T.Vector3(-4.5+LSTAT/2,Y-0.355,0.36), 0.025, M.red);   // ida al colector frío, regreso del caliente
 box(0.06,0.06,0.06,M.cabinet2,-4.1,Y-0.46,0.33);
 const waveTex=(function(){ const c=document.createElement('canvas'); c.width=256; c.height=32; const g=c.getContext('2d'); const gr=g.createLinearGradient(0,0,256,0); gr.addColorStop(0,'rgba(59,130,246,0)'); gr.addColorStop(0.5,'rgba(59,130,246,0.95)'); gr.addColorStop(1,'rgba(59,130,246,0)'); g.fillStyle=gr; g.fillRect(0,0,256,32); const t=new T.CanvasTexture(c); t.wrapS=T.RepeatWrapping; t.repeat.set(LSTAT/(2*TAU),1); return t; })();
 const wave=new T.Mesh(new T.PlaneGeometry(LSTAT,0.13), new T.MeshBasicMaterial({map:waveTex, transparent:true, side:T.DoubleSide, depthWrite:false}));
@@ -735,7 +763,7 @@ const CAMS = [
 const PARTS = [
  {n:1, cam:'horno', uso:'guardar el metal líquido a temperatura de colada y entregarlo al canal cuando se abre la piquera.', name:'Horno de mantenimiento', desc:'Crisol con el metal líquido a temperatura de colada; alimenta el canal por la piquera. En planta lo calienta un quemador de gas o una bobina de inducción. La barra lateral marca el nivel.', pos:[-11.6,3.8,0]},
  {n:2, cam:'canal', uso:'llevar el metal del horno a las bombas y a los moldes sin que se enfríe ni se contamine.', name:'Canal refractario (launder)', desc:'Tramo abierto de refractario sobre bancada de acero. Conduce el metal por gravedad y por la presión que entrega la bomba; su tapa se retira para limpiar escoria.', pos:[-7.5,2.4,0]},
- {n:3, cam:'bomba', uso:'empujar el metal por el canal sin tocarlo: el campo viajero hace de impulsor.', name:'Bomba principal de inducción', desc:'Inductor trifásico plano arriba y abajo del canal: núcleo laminado con 12 ranuras y bobinas de cobre. Genera un campo viajero que induce corrientes en el metal y lo arrastra. Sin electrodos ni partes móviles.', pos:[-4.5,2.9,0]},
+ {n:3, cam:'bomba', uso:'empujar el metal por el canal sin tocarlo: el campo viajero hace de impulsor.', name:'Bomba principal de inducción', desc:'Inductor trifásico plano arriba y abajo del canal: núcleo laminado con 12 ranuras y bobinas de tubo de cobre hueco, por donde circula el agua del chiller. Va sobre un bastidor de acero, con caja de bornes para las tres fases. Genera un campo viajero que induce corrientes en el metal y lo arrastra. Sin electrodos ni partes móviles.', pos:[-4.5,2.9,0]},
  {n:4, cam:'tableros', uso:'dar a cada inductor la tensión y la frecuencia que fijan cuánto y qué tan rápido se bombea.', name:'Variador de frecuencia (VFD)', desc:'Alimenta los cuatro inductores con tres fases de tensión y frecuencia ajustables. Sus medidores muestran V, A y Hz. Sostenido arriba de 650 V degrada su aislamiento; una red arriba del 120 % revienta sus capacitores.', pos:[-4.3,2.6,3.6]},
  {n:5, cam:'chiller', uso:'mantener frías las bobinas que trabajan junto al metal a 700 °C; sin él se queman.', name:'Unidad de enfriamiento (chiller)', desc:'Circula agua por los devanados de los inductores, que trabajan junto a un canal a 700 °C. Si el agua falta, las mangueras se calientan y el termopar de devanado corta.', pos:[-6.5,1.8,3.8]},
  {n:6, cam:'tableros', uso:'operar la línea: dosificar a moldes, vigilar sensores, disparar alarmas y hacer el paro seguro.', name:'Tablero de control y UPS', desc:'PLC o ESP32 con pantalla HMI: fija tensión y frecuencia de cada bomba, dosifica a moldes, lee sensores, dispara alarmas e interbloqueos. El UPS mantiene el control y el paro seguro si falla la red. El gabinete gris aloja interruptor principal, fusibles y diferencial.', pos:[-0.3,2.6,3.6]},
@@ -798,7 +826,7 @@ const S = { mat:'al', V:400, f:30, Th:720, lvl:70, gap:0, chill:100, pol:1, paus
   ind:[0,1,2,3].map(()=>({Tc:75, burned:false, tripped:false, arcT:0})),
   grid:100, brk:'closed', brkSet:250, brkLock:false, ph:[true,true,true], therm:true, rcd:true, ups:true, fault:'none',
   vfdT:0, vfdDead:false, scen:null, scenT:0, estop:false, exploded:false, waterT:0, powerDead:false,
-  temp:1, kg:0, time:0, st:{}, vBr:[0,0,0], vTr:0, ov:0, h3:0, shake:0, alarmOn:false, burnT:[0,0,0,0], collapsed:false, crisol:false, fugaT:0, hotT:0 };
+  temp:1, cooling:false, kg:0, time:0, st:{}, vBr:[0,0,0], vTr:0, ov:0, h3:0, shake:0, alarmOn:false, burnT:[0,0,0,0], collapsed:false, crisol:false, fugaT:0, hotT:0 };
 const U_CRACK=0.486;
 const h=0.05, w=0.10, K=40, KB=0.15/300, BSAT=0.15, GAP0=0.32, HW=0.35, RC=1.0, LC=0.0205, MU0=4e-7*Math.PI, AREA=w*h;
 const $=id=>document.getElementById(id);
@@ -830,6 +858,13 @@ function indPhys(i,v){
   const dp = vs!==0 ? 0.5*m.sigma*slip*vs*B*B*L*pen : 0;   // Δp con signo (negativa al frenar)
   return {Veff,Ic,B,delta,pen,vs,dp,off,pulsing,Z};
 }
+// velocidad a la que el tronco rebasa el vertedero: cruce exacto bomba–carga.
+// La bomba da una recta Δp(v)=k·(v_s−v) con k=Δp_parado/v_s; el vertedero pide ρgH+½ρK·v² (parábola) → ecuación cuadrática
+function overflowV(dpStall, vs, dpmin, rho, Kt){
+  if(!(vs>0) || dpStall<=dpmin) return 0;
+  const k=dpStall/vs, a=rho*Kt;
+  return (-k + Math.sqrt(k*k + 2*a*(dpStall-dpmin)))/a;
+}
 function compute(){
   const m=MATS[S.mat]; const dT=m.T-S.Th; const Kt = dT>0 ? K*(1+3*Math.min(1,dT/40)) : K;
   const dpmin=m.rho*9.81*HW, Hs=[HW,HW,HW+H3];
@@ -846,7 +881,7 @@ function compute(){
     else vTr = vBr.reduce((a,b)=>a+b,0);
   }
   const vTrP=vTr, vBrP=vBr.slice();                                 // solución física: semilla del siguiente cuadro
-  const vFree = (!rev && P0.dp>dpmin) ? Math.sqrt(2*(P0.dp-dpmin)/(m.rho*Kt)) : 0;
+  const vFree = (!rev && !P0.off) ? overflowV(indPhys(0,0).dp, P0.vs, dpmin, m.rho, Kt) : 0;
   let ov = Math.max(0, vFree - Math.max(0,vTr));                    // lo que el tronco empuja y no cabe en ramas
   let h3 = Math.max(0, Math.min(H3+0.4, (P0.dp + Pb[2].dp)/(m.rho*9.81) - HW));
   if(S.manual){                                                     // velocidad impuesta (no física), repartida entre ramas abiertas
@@ -881,7 +916,9 @@ function evalLevels(r){
   const Tmax=Math.max(...S.ind.map(i=>i.Tc));
   level('chill', Tmax>=150?2:Tmax>=120?1:0, 'Devanado caliente', 'Devanado en límite térmico','Devanados en rango','Tc');
   const worst=Math.max(...Object.values(S.st));
-  if(!S.scen && !S.alarmOn && !S.estop && !S.exploded && !S.powerDead && !S.vfdDead && S.brk==='closed' && !S.ind.some(i=>i.burned||i.tripped)) setStatus(worst===2?'Falla por parámetro':worst===1?'Advertencia':'Operación normal');
+  if(!S.scen && !S.alarmOn && !S.estop && !S.exploded && !S.powerDead && !S.vfdDead && S.brk==='closed' && !S.ind.some(i=>i.burned||i.tripped))
+    // el metal frío manda sobre los semáforos: S.temp va de 0 (sólido) a 1 (temperatura de colada)
+    setStatus(S.temp<0.25?'Canal bloqueado':worst===2?'Falla por parámetro':S.temp<1?(S.cooling?'Metal enfriándose':'Recalentando'):worst===1?'Advertencia':'Operación normal');
   $('vignette').className = S.alarmOn ? 'r' : worst===1 ? 'a' : '';
   return worst;
 }
@@ -903,9 +940,8 @@ function niceStep(x){ const p=Math.pow(10,Math.floor(Math.log10(x))), n=x/p; ret
 function drawPumpCurve(r){
   const m=MATS[S.mat], P=r.P0;
   const pump=v=>Math.max(0,indPhys(0,v).dp), load=v=>r.dpmin+0.5*m.rho*r.Kt*v*v;
-  // cruce de las dos curvas por bisección: la bomba da justo lo que pide el vertedero
-  let op=null;
-  if(!P.off && !r.rev && pump(0)>load(0)){ let a=0,b=PC.vMax; if(pump(b)>load(b)) op=b; else { for(let i=0;i<30;i++){ const c=(a+b)/2; if(pump(c)>load(c)) a=c; else b=c; } op=a; } }
+  // cruce de las dos curvas: es el mismo vFree que usa la simulación (overflowV)
+  const op = r.vFree>0 ? Math.min(PC.vMax, r.vFree) : null;
   // escalas: v en x (0 a 4 m/s), Δp en y (kPa)
   const yMax=Math.max(10000,pump(0),r.dpmin)*1.15, x0=PC.l, x1=PC.W-PC.r, y0=PC.H-PC.b, y1=PC.t;
   const X=v=>x0+(x1-x0)*v/PC.vMax, Yp=p=>y0-(y0-y1)*p/yMax;
@@ -986,7 +1022,7 @@ $('manual').addEventListener('change',e=>setManual(e.target.checked));
 $('vm').addEventListener('input',e=>{ S.vman=+e.target.value; updateUI(); });
 $('reset').addEventListener('click',()=>{ molds.forEach(m=>{m.fill=0; m.cut=false; m.over.visible=false;}); log('Moldes vaciados'); updateUI(); });
 $('lbl').addEventListener('click',e=>{S.labels=!S.labels; labelGroup.visible=S.labels; e.target.classList.toggle('on',S.labels);});
-function setCut(on){ S.cut=on; $('cut').classList.toggle('on',on); pump.children.forEach(c=>{ if(c.material===M.ironT) c.visible=!on; }); hood.visible=!on; fieldLines.visible=on; }
+function setCut(on){ S.cut=on; $('cut').classList.toggle('on',on); pump.children.forEach(c=>{ if(c.material===M.ironT || c.userData.top) c.visible=!on; }); hood.visible=!on; fieldLines.visible=on; }
 $('cut').addEventListener('click',()=>{ setCut(!S.cut); if(S.cut) goCam('corte'); });
 $('epBtn').addEventListener('click',e=>{ const p=$('epanel'); p.hidden=!p.hidden; e.target.classList.toggle('on',!p.hidden); });
 $('brkReset').addEventListener('click',()=>{ if(S.brk!=='closed'){ S.brk='closed'; S._rcdTrip=false; log('Interruptor principal rearmado'); updateUI(); } });
@@ -1062,7 +1098,11 @@ function placeOverlays(){ const bar=!$('alarm').hidden?$('alarm'):!$('why').hidd
   const fit=(el,h)=>{ const cs=getComputedStyle(el); el.style.maxHeight=(h-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-parseFloat(cs.borderTopWidth)-parseFloat(cs.borderBottomWidth))+'px'; };
   $('epanel').style.top=top+'px'; fit($('epanel'),Math.max(140,room)); fit($('info'),Math.max(Math.min(140,vp.clientHeight-b-8),room));
   hud.style.top=''; if(cams.offsetLeft+cams.offsetWidth+8>hud.offsetLeft) hud.style.top=top+'px'; }
-function flyToEvent(key){ const x=EXPL[key]; if(x&&x.cam&&!tourOn) goCam(x.cam); }
+// mientras el usuario arrastra un deslizador la cámara no se mueve: el destino se guarda y se aplica al soltar
+let sliding=false, pendingFly=null;
+function flyToEvent(key){ const x=EXPL[key]; if(!x||!x.cam||tourOn) return; if(sliding){ pendingFly=x.cam; return; } goCam(x.cam); }
+document.addEventListener('pointerdown',e=>{ if(e.target.matches('input[type=range]')) sliding=true; });
+['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{ if(!sliding) return; sliding=false; if(pendingFly){ goCam(pendingFly); pendingFly=null; } }));
 function showAlarm(t,key){ S.alarmOn=true; $('alarmT').textContent=t; $('alarm').hidden=false; $('why').hidden=true; $('info').classList.add('alarmed'); $('info').classList.remove('whyd'); if(hmiScreen && !S.powerDead) hmiScreen.material=M.screenAl; if(!S.vfdDead) vfdScreen.material=M.screenAl; beacon.material.emissive.setHex(0xff2020); beacon.material.emissiveIntensity=1.5; if(key){ setWhy(key,t); flyToEvent(key); } placeOverlays(); }
 function hideAlarm(){ S.alarmOn=false; $('alarm').hidden=true; $('why').hidden=false; $('info').classList.remove('alarmed'); $('info').classList.add('whyd'); if(hmiScreen) hmiScreen.material=S.powerDead?M.screenOff:M.screen; if(!S.vfdDead) vfdScreen.material=M.screen; beacon.material.emissive.setHex(0x330000); beacon.material.emissiveIntensity=.5; setWhy('normal'); }
 function setP(key,val){ S[key]=val; $(key).value=val; }
@@ -1239,7 +1279,7 @@ function frame(){
     if(S.fault==='manguera' && !S.exploded){ drops.forEach((d,i)=>{ d.m.visible=true; d.y-=dt*2.2; if(d.y<Y+0.05) d.y=Y+1.3; d.m.position.set(-4.9+i*0.03, d.y, 0.25-(d.y-Y)*0.15); });
       if(S.temp>0.5 && S.lvl>=15){ S.waterT+=dt; if(S.waterT>3) explode(new T.Vector3(-4.7,Y+0.1,0.1),'en el canal'); } }
     // --- temperatura y color del metal ---
-    const cooling = P.off || P.vs===0 || S.estop || (mat.T-S.Th)>40;
+    const cooling = P.off || P.vs===0 || S.estop || (mat.T-S.Th)>40; S.cooling=cooling;
     if(cooling){ S.temp=Math.max(0,S.temp-dt/12); if(S.temp===0 && !S._solidLogged){ S._solidLogged=true; log('Metal solidificado en el canal: bloqueo','al'); if(!S.powerDead) setStatus('Canal bloqueado'); if(!S.alarmOn){ setWhy('solid'); flyToEvent('solid'); } } }
     else if(S.temp<1){ S.temp=Math.min(1,S.temp+dt/6); if(S.temp===1 && S._solidLogged){ S._solidLogged=false; log('Canal recalentado: flujo restablecido'); } }
     cHot.setHex(mat.color); if(S.temp>0.5) M.alu.color.copy(cRed).lerp(cHot,(S.temp-0.5)*2); else M.alu.color.copy(cGrey).lerp(cRed,S.temp*2); M.alu.emissiveIntensity=mat.emI*S.temp;
