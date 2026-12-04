@@ -1,0 +1,5 @@
+# Se quedan en local, fuera de Git:
+# copias de los documentos (manual rápido y propuesta de producto)
+documentos/
+# copia del simulador que genera .claude/build_artifact.js para el artifact de claude.ai
+.claude/artifact/
